@@ -56,6 +56,7 @@
     <details id="authDetails">
       <summary>云端连接配置 <span class="pill" id="authBadge">未配置</span></summary>
       <div class="sub" style="margin:8px 0;">用手机扫 Kindle 上的二维码会自动填入并记住；也可以手动填写：</div>
+      <div class="sub" style="margin:0 0 8px;">如果微信扫码后仍显示未配置，请用手机系统相机扫码，或点右上角「在默认浏览器中打开」。</div>
       <label>Gist ID</label>
       <input type="text" id="cfgGid" placeholder="例如：a1b2c3d4e5f6..." style="margin-bottom:8px;">
       <label>GitHub Token（仅需 gist 权限）</label>
@@ -209,19 +210,36 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-function initAuthFromHash() {
-  if (location.hash && location.hash.length > 1) {
-    const params = new URLSearchParams(location.hash.slice(1));
-    const hGid = (params.get('gid') || '').trim();
-    const hTok = (params.get('t') || '').trim();
-    if (hGid && hTok) {
+function initAuthFromURL() {
+  let hGid = '';
+  let hTok = '';
+  const qParams = new URLSearchParams(location.search || '');
+  hGid = (qParams.get('gid') || '').trim();
+  hTok = (qParams.get('t') || '').trim();
+  if ((!hGid || !hTok) && location.hash && location.hash.length > 1) {
+    const hParams = new URLSearchParams(location.hash.slice(1));
+    if (!hGid) hGid = (hParams.get('gid') || '').trim();
+    if (!hTok) hTok = (hParams.get('t') || '').trim();
+  }
+  if (hGid && hTok) {
+    gid = hGid;
+    tok = hTok;
+    try {
       localStorage.setItem(LS_GID, hGid);
       localStorage.setItem(LS_TOK, hTok);
-      history.replaceState(null, '', location.pathname + location.search);
+    } catch (e) {}
+    try {
+      history.replaceState(null, '', location.pathname);
+    } catch (e) {}
+  } else {
+    try {
+      gid = (localStorage.getItem(LS_GID) || '').trim();
+      tok = (localStorage.getItem(LS_TOK) || '').trim();
+    } catch (e) {
+      gid = '';
+      tok = '';
     }
   }
-  gid = (localStorage.getItem(LS_GID) || '').trim();
-  tok = (localStorage.getItem(LS_TOK) || '').trim();
   document.getElementById('cfgGid').value = gid;
   document.getElementById('cfgTok').value = tok;
   const connected = Boolean(gid && tok);
@@ -240,8 +258,10 @@ function saveAuth() {
     toast('请填写 Gist ID 和 Token');
     return;
   }
-  localStorage.setItem(LS_GID, gid);
-  localStorage.setItem(LS_TOK, tok);
+  try {
+    localStorage.setItem(LS_GID, gid);
+    localStorage.setItem(LS_TOK, tok);
+  } catch (e) {}
   document.getElementById('authBadge').textContent = '已配置';
   document.getElementById('authDetails').open = false;
   document.getElementById('mainApp').classList.remove('hidden');
@@ -249,8 +269,10 @@ function saveAuth() {
 }
 
 function clearAuth() {
-  localStorage.removeItem(LS_GID);
-  localStorage.removeItem(LS_TOK);
+  try {
+    localStorage.removeItem(LS_GID);
+    localStorage.removeItem(LS_TOK);
+  } catch (e) {}
   gid = '';
   tok = '';
   document.getElementById('cfgGid').value = '';
@@ -546,7 +568,7 @@ function triggerAction(action) {
 }
 
 document.getElementById('todoInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
-initAuthFromHash();
+initAuthFromURL();
 </script>
 </body>
 </html>
