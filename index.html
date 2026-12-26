@@ -135,11 +135,12 @@
       <div id="cityResults" class="chips"></div>
       <div class="sub" id="curCity" style="margin:6px 0 12px;"></div>
       <div class="grid2">
-        <div><label>联网同步间隔（分钟）</label><input type="number" id="syncMin" min="5" max="180" value="30"></div>
-        <div><label>全刷清残影周期（次）</label><input type="number" id="fullEvery" min="5" max="60" value="15"></div>
-        <div><label>夜间休眠开始</label><input type="time" id="nightStart" value="00:00"></div>
-        <div><label>早晨唤醒时间</label><input type="time" id="nightEnd" value="06:30"></div>
+        <div><label>联网同步间隔（分钟）</label><input type="number" id="syncMin" min="5" max="360" value="120"></div>
+        <div><label>全刷清残影周期（次）</label><input type="number" id="fullEvery" min="5" max="120" value="60"></div>
+        <div><label>夜间休眠开始</label><input type="time" id="nightStart" value="23:30"></div>
+        <div><label>早晨唤醒时间</label><input type="time" id="nightEnd" value="07:00"></div>
       </div>
+      <div class="sub" style="margin-top:6px;">极省电推荐：同步 120–180 分钟、全刷 60 次、夜间按作息拉长（保留每分钟准点时钟）</div>
       <div class="row" style="margin-top:10px; align-items:center;">
         <label style="margin:0; flex:1;">夜间微亮背光（0=全关最省电）</label>
         <select id="nightLight" style="max-width:90px;">
@@ -553,10 +554,10 @@ function saveWifi(showQR) {
 }
 
 function saveSettings() {
-  doc.settings.sync_interval_min = Math.max(5, Math.min(180, Number(document.getElementById('syncMin').value) || 30));
-  doc.settings.full_refresh_every = Math.max(5, Math.min(60, Number(document.getElementById('fullEvery').value) || 15));
-  doc.settings.night_start = document.getElementById('nightStart').value || '00:00';
-  doc.settings.night_end = document.getElementById('nightEnd').value || '06:30';
+  doc.settings.sync_interval_min = Math.max(5, Math.min(360, Number(document.getElementById('syncMin').value) || 120));
+  doc.settings.full_refresh_every = Math.max(5, Math.min(120, Number(document.getElementById('fullEvery').value) || 60));
+  doc.settings.night_start = document.getElementById('nightStart').value || '23:30';
+  doc.settings.night_end = document.getElementById('nightEnd').value || '07:00';
   doc.settings.night_light = Number(document.getElementById('nightLight').value) || 0;
   saveDoc('设置已保存');
 }
