@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Kindle 桌面看板 · 云端管理</title>
+<style>
+  :root { --bg:#f5f5f3; --card:#fff; --ink:#171717; --muted:#666; --line:#e2e2de; --acc:#171717; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); padding:16px 14px 56px; }
+  .wrap { max-width:520px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:14px; }
+  h1 { font-size:20px; margin:0; }
+  .sub { font-size:12px; color:var(--muted); line-height:1.5; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .card h2 { font-size:15px; margin:0 0 10px; display:flex; justify-content:space-between; align-items:center; }
+  .row { display:flex; gap:8px; margin-bottom:8px; }
+  input[type=text], input[type=password], input[type=number], input[type=date], input[type=time], textarea, select {
+    width:100%; padding:10px 11px; border:1px solid var(--line); border-radius:10px; font-size:14px; background:#fff; color:var(--ink);
+  }
+  textarea { resize:vertical; min-height:68px; }
+  button { border:1px solid var(--ink); background:var(--acc); color:#fff; border-radius:10px; padding:10px 14px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  button:disabled { opacity:.5; }
+  button.sec { background:#fff; color:var(--ink); border-color:var(--line); font-weight:500; }
+  button.warn { background:#fff; color:#b42318; border-color:#f0c4c0; }
+  .todo { display:flex; align-items:center; gap:6px; padding:8px 0; border-bottom:1px solid #f0f0ec; }
+  .todo:last-child { border-bottom:none; }
+  .todo-text { flex:1; font-size:14px; word-break:break-word; cursor:pointer; }
+  .todo-text.done { text-decoration:line-through; color:var(--muted); }
+  .icon-btn { padding:5px 8px; font-size:13px; border-radius:8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .chip { padding:6px 10px; border-radius:999px; border:1px solid var(--line); background:#fafaf8; font-size:12px; color:var(--ink); cursor:pointer; }
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .log { font-family:ui-monospace,monospace; font-size:11px; max-height:150px; overflow:auto; background:#fafaf8; padding:8px; border-radius:8px; white-space:pre-wrap; border:1px solid var(--line); margin-top:6px; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#171717; color:#fff; padding:9px 16px; border-radius:999px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:92vw; text-align:center; z-index:99; }
+  .toast.show { opacity:1; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
+  .summary { font-size:12px; background:#f0f0ec; padding:8px 10px; border-radius:8px; color:var(--ink); line-height:1.5; }
+  .pill { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:#efefeb; color:var(--ink); }
+  .hidden { display:none; }
+  details summary { cursor:pointer; font-size:14px; font-weight:600; list-style:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Kindle 桌面看板</h1>
+      <div class="sub" id="statusLine">等待连接云端配置...</div>
+    </div>
+    <button class="sec icon-btn" onclick="loadFromGist()">刷新状态</button>
+  </header>
+
+  <div class="card" id="authCard">
+    <details id="authDetails">
+      <summary>云端连接配置 <span class="pill" id="authBadge">未配置</span></summary>
+      <div class="sub" style="margin:8px 0;">用手机扫 Kindle 上的二维码会自动填入并记住；也可以手动填写：</div>
+      <label>Gist ID</label>
+      <input type="text" id="cfgGid" placeholder="例如：a1b2c3d4e5f6..." style="margin-bottom:8px;">
+      <label>GitHub Token（仅需 gist 权限）</label>
+      <input type="password" id="cfgTok" placeholder="ghp_... 或 github_pat_..." style="margin-bottom:10px;">
+      <div class="actions">
+        <button onclick="saveAuth()">保存并连接</button>
+        <button class="sec" onclick="clearAuth()">清除本地凭证</button>
+      </div>
+    </details>
+  </div>
+
+  <div id="mainApp" class="hidden">
+    <div class="card">
+      <h2>设备状态 <span class="pill" id="syncBadge">--</span></h2>
+      <div class="summary" id="deviceSummary">等待 Kindle 上报状态...</div>
+    </div>
+
+    <div class="card">
+      <h2>待办事项 <button class="sec icon-btn" onclick="clearDone()">清除已完成</button></h2>
+      <div class="row">
+        <input type="text" id="todoInput" placeholder="输入待办事项..." maxlength="80">
+        <button class="sec" id="prioBtn" onclick="togglePrioInput()">☆</button>
+        <button onclick="addTodo()">添加</button>
+      </div>
+      <div id="todoList"></div>
+      <div class="sub" style="margin-top:6px;">点击待办文字可编辑内容；修改后自动保存到云端。</div>
+    </div>
+
+    <div class="card">
+      <h2>家庭留言板</h2>
+      <textarea id="noteText" placeholder="写一句给家人的话（留空则隐藏留言卡片）..." maxlength="120"></textarea>
+      <div class="row" style="margin-top:8px;">
+        <input type="text" id="noteAuthor" placeholder="署名（可选）" maxlength="20">
+        <button onclick="saveNote()">保存留言</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>倒数日</h2>
+      <div class="row">
+        <input type="text" id="cdTitle" placeholder="事项名称" maxlength="30">
+        <input type="date" id="cdDate" style="max-width:155px;">
+        <button onclick="addCountdown()">添加</button>
+      </div>
+      <div id="cdList"></div>
+    </div>
+
+    <div class="card">
+      <h2>番茄钟专注</h2>
+      <div class="row">
+        <input type="text" id="pomoTitle" placeholder="专注任务名称（可选）" maxlength="30">
+        <input type="number" id="pomoMin" value="25" min="1" max="120" style="max-width:80px;">
+        <button onclick="startPomo()">开始</button>
+      </div>
+      <div id="pomoStatus" class="sub"></div>
+    </div>
+
+    <div class="card">
+      <h2>访客 Wi-Fi 名片</h2>
+      <div class="grid2">
+        <div><label>Wi-Fi 名称（SSID）</label><input type="text" id="wifiSsid" placeholder="如：Home_WiFi"></div>
+        <div><label>密码（留空=开放网络）</label><input type="text" id="wifiPass" placeholder="Wi-Fi 密码"></div>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <button class="sec" style="flex:1;" onclick="saveWifi(false)">保存 Wi-Fi 信息</button>
+        <button style="flex:1;" onclick="saveWifi(true)">下次同步展示二维码</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>城市天气 & 功耗设置</h2>
+      <div class="row">
+        <input type="text" id="cityQuery" placeholder="搜索城市（如：昆明、杭州、成都）">
+        <button class="sec" onclick="searchCity()">搜索</button>
+      </div>
+      <div id="cityResults" class="chips"></div>
+      <div class="sub" id="curCity" style="margin:6px 0 12px;"></div>
+      <div class="grid2">
+        <div><label>联网同步间隔（分钟）</label><input type="number" id="syncMin" min="5" max="180" value="30"></div>
+        <div><label>全刷清残影周期（次）</label><input type="number" id="fullEvery" min="5" max="60" value="15"></div>
+        <div><label>夜间休眠开始</label><input type="time" id="nightStart" value="00:00"></div>
+        <div><label>早晨唤醒时间</label><input type="time" id="nightEnd" value="06:30"></div>
+      </div>
+      <div class="row" style="margin-top:10px; align-items:center;">
+        <label style="margin:0; flex:1;">夜间微亮背光（0=全关最省电）</label>
+        <select id="nightLight" style="max-width:90px;">
+          <option value="0">0 关</option><option value="1">1 极暗</option><option value="2">2 微亮</option><option value="3">3 柔和</option>
+        </select>
+        <button onclick="saveSettings()">保存设置</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>远程指令</h2>
+      <div class="actions">
+        <button onclick="triggerAction('sync_now')">强制刷新天气</button>
+        <button class="sec" onclick="saveDoc('已保存到云端')">手动保存云端</button>
+      </div>
+      <div style="margin-top:8px;">
+        <button class="warn" style="width:100%;" onclick="if(confirm('确认让 Kindle 退出看板并恢复原生阅读系统？（会在下次同步或短按电源键时生效）')) triggerAction('exit_stock')">退出看板，恢复原生 Kindle 系统</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>近期运行与耗电日志</h2>
+      <div class="log" id="battLog">暂无日志</div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const CFG_FILE = 'deskdash_config.json';
+const STATUS_FILE = 'deskdash_status.json';
+const LS_GID = 'deskdash_gid';
+const LS_TOK = 'deskdash_tok';
+
+let gid = '';
+let tok = '';
+let prioInput = false;
+let doc = emptyDoc();
+let statusDoc = null;
+let saving = false;
+
+function emptyDoc() {
+  return {
+    updated_at: 0,
+    todos: [],
+    note: { text: '', author: '', updated_at: 0 },
+    countdowns: [],
+    pomodoro: { active: false, title: '', end_unix: 0, duration_min: 0 },
+    settings: {
+      city: '', lat: 0, lon: 0, auto_locate: true, timezone: 'Asia/Shanghai',
+      sync_interval_min: 30, full_refresh_every: 15,
+      night_start: '00:00', night_end: '06:30', night_light: 0,
+      wifi_ssid: '', wifi_pass: ''
+    },
+    pending_action: '',
+    action_at: 0
+  };
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function initAuthFromHash() {
+  if (location.hash && location.hash.length > 1) {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const hGid = (params.get('gid') || '').trim();
+    const hTok = (params.get('t') || '').trim();
+    if (hGid && hTok) {
+      localStorage.setItem(LS_GID, hGid);
+      localStorage.setItem(LS_TOK, hTok);
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+  gid = (localStorage.getItem(LS_GID) || '').trim();
+  tok = (localStorage.getItem(LS_TOK) || '').trim();
+  document.getElementById('cfgGid').value = gid;
+  document.getElementById('cfgTok').value = tok;
+  const connected = Boolean(gid && tok);
+  document.getElementById('authBadge').textContent = connected ? '已配置' : '未配置';
+  document.getElementById('authDetails').open = !connected;
+  document.getElementById('mainApp').classList.toggle('hidden', !connected);
+  if (connected) {
+    loadFromGist();
+  }
+}
+
+function saveAuth() {
+  gid = document.getElementById('cfgGid').value.trim();
+  tok = document.getElementById('cfgTok').value.trim();
+  if (!gid || !tok) {
+    toast('请填写 Gist ID 和 Token');
+    return;
+  }
+  localStorage.setItem(LS_GID, gid);
+  localStorage.setItem(LS_TOK, tok);
+  document.getElementById('authBadge').textContent = '已配置';
+  document.getElementById('authDetails').open = false;
+  document.getElementById('mainApp').classList.remove('hidden');
+  loadFromGist();
+}
+
+function clearAuth() {
+  localStorage.removeItem(LS_GID);
+  localStorage.removeItem(LS_TOK);
+  gid = '';
+  tok = '';
+  document.getElementById('cfgGid').value = '';
+  document.getElementById('cfgTok').value = '';
+  document.getElementById('authBadge').textContent = '未配置';
+  document.getElementById('authDetails').open = true;
+  document.getElementById('mainApp').classList.add('hidden');
+  document.getElementById('statusLine').textContent = '已清除本地凭证';
+  toast('已清除本地凭证');
+}
+
+function ghHeaders(json) {
+  const h = {
+    'Authorization': 'Bearer ' + tok,
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+  if (json) h['Content-Type'] = 'application/json';
+  return h;
+}
+
+async function loadFromGist() {
+  if (!gid || !tok) return;
+  document.getElementById('statusLine').textContent = '正在从 GitHub 云端读取...';
+  try {
+    const r = await fetch('https://api.github.com/gists/' + encodeURIComponent(gid), {
+      headers: ghHeaders(false),
+      cache: 'no-store'
+    });
+    if (!r.ok) {
+      throw new Error('HTTP ' + r.status);
+    }
+    const data = await r.json();
+    const files = data.files || {};
+    if (files[CFG_FILE] && files[CFG_FILE].content) {
+      try {
+        const parsed = JSON.parse(files[CFG_FILE].content);
+        doc = Object.assign(emptyDoc(), parsed);
+        doc.settings = Object.assign(emptyDoc().settings, parsed.settings || {});
+        if (!Array.isArray(doc.todos)) doc.todos = [];
+        if (!Array.isArray(doc.countdowns)) doc.countdowns = [];
+        if (!doc.note) doc.note = { text: '', author: '', updated_at: 0 };
+        if (!doc.pomodoro) doc.pomodoro = { active: false, title: '', end_unix: 0, duration_min: 0 };
+      } catch (e) {
+        console.warn('parse config failed', e);
+      }
+    }
+    if (files[STATUS_FILE] && files[STATUS_FILE].content) {
+      try {
+        statusDoc = JSON.parse(files[STATUS_FILE].content);
+      } catch (e) {
+        statusDoc = null;
+      }
+    }
+    document.getElementById('statusLine').textContent = '云端已连接 · 支持 5G 随时修改';
+    render();
+  } catch (err) {
+    document.getElementById('statusLine').textContent = '读取失败：' + err.message;
+    document.getElementById('authDetails').open = true;
+    toast('读取云端失败，请检查网络或 Token');
+  }
+}
+
+async function saveDoc(msg) {
+  if (!gid || !tok || saving) return;
+  saving = true;
+  doc.updated_at = Math.floor(Date.now() / 1000);
+  try {
+    const files = {};
+    files[CFG_FILE] = { content: JSON.stringify(doc, null, 2) };
+    const r = await fetch('https://api.github.com/gists/' + encodeURIComponent(gid), {
+      method: 'PATCH',
+      headers: ghHeaders(true),
+      body: JSON.stringify({ files })
+    });
+    if (!r.ok) {
+      throw new Error('HTTP ' + r.status);
+    }
+    render();
+    toast((msg || '已保存到云端') + ' · 短按 Kindle 电源键可立刻刷新，或等定时同步');
+  } catch (err) {
+    toast('保存失败：' + err.message);
+  } finally {
+    saving = false;
+  }
+}
+
+function fmtTime(unix) {
+  if (!unix) return '--';
+  const d = new Date(unix * 1000);
+  const pad = n => String(n).padStart(2, '0');
+  return (d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+function render() {
+  const s = doc.settings || {};
+  document.getElementById('curCity').textContent = '当前城市：' + (s.city || '自动定位') + (s.lat ? ' (' + Number(s.lat).toFixed(2) + ', ' + Number(s.lon).toFixed(2) + ')' : '');
+  document.getElementById('syncMin').value = s.sync_interval_min || 30;
+  document.getElementById('fullEvery').value = s.full_refresh_every || 15;
+  document.getElementById('nightStart').value = s.night_start || '00:00';
+  document.getElementById('nightEnd').value = s.night_end || '06:30';
+  document.getElementById('nightLight').value = String(s.night_light || 0);
+  document.getElementById('wifiSsid').value = s.wifi_ssid || '';
+  document.getElementById('wifiPass').value = s.wifi_pass || '';
+  document.getElementById('noteText').value = (doc.note && doc.note.text) || '';
+  document.getElementById('noteAuthor').value = (doc.note && doc.note.author) || '';
+
+  if (statusDoc) {
+    document.getElementById('syncBadge').textContent = '上次同步 ' + fmtTime(statusDoc.synced_at);
+    const battPart = (statusDoc.battery || 0) + '%' + (statusDoc.charging ? '（供电中）' : '');
+    const wxPart = (statusDoc.city || s.city || '--') + ' · ' + Math.round(statusDoc.temp || 0) + '°C' + (statusDoc.aqi ? (' · AQI ' + statusDoc.aqi) : '');
+    let estPart = '续航样本积累中（满 1 小时后自动推算）';
+    const bs = statusDoc.battery_summary;
+    if (bs && bs.hours >= 1) {
+      estPart = '统计 ' + bs.hours.toFixed(1) + 'h · 消耗 ' + bs.drop_pct + '%' + (bs.est_days > 0 ? (' · 推算满电约 ' + bs.est_days.toFixed(1) + ' 天') : ' · 暂未掉电');
+    }
+    document.getElementById('deviceSummary').innerHTML =
+      '<b>' + esc(wxPart) + '</b> · 电量 <b>' + esc(battPart) + '</b><br>' + esc(estPart);
+    document.getElementById('battLog').textContent = statusDoc.battery_log_tail || '暂无日志';
+  }
+
+  const tl = document.getElementById('todoList');
+  tl.innerHTML = (doc.todos || []).map(t =>
+    '<div class="todo">' +
+      '<button class="sec icon-btn" onclick="todoOp(\'toggle\',\'' + esc(t.id) + '\')">' + (t.done ? '☑' : '☐') + '</button>' +
+      '<div class="todo-text ' + (t.done ? 'done' : '') + '" onclick="editTodo(\'' + esc(t.id) + '\')">' + esc(t.text) + '</div>' +
+      '<button class="sec icon-btn" onclick="todoOp(\'star\',\'' + esc(t.id) + '\')">' + (t.priority ? '★' : '☆') + '</button>' +
+      '<button class="sec icon-btn" onclick="todoOp(\'delete\',\'' + esc(t.id) + '\')">✕</button>' +
+    '</div>'
+  ).join('') || '<div class="sub">暂无待办</div>';
+
+  const cl = document.getElementById('cdList');
+  cl.innerHTML = (doc.countdowns || []).map(d =>
+    '<div class="todo"><div class="todo-text"><b>' + esc(d.title) + '</b> <span class="sub">' + esc(d.date) + '</span></div>' +
+    '<button class="sec icon-btn" onclick="delCountdown(\'' + esc(d.id) + '\')">✕</button></div>'
+  ).join('') || '<div class="sub">暂无倒数日</div>';
+
+  const ps = document.getElementById('pomoStatus');
+  if (doc.pomodoro && doc.pomodoro.active && doc.pomodoro.end_unix > Math.floor(Date.now() / 1000)) {
+    const rem = Math.max(0, Math.ceil((doc.pomodoro.end_unix - Date.now() / 1000) / 60));
+    ps.innerHTML = '进行中：' + esc(doc.pomodoro.title || '专注') + '（约剩余 ' + rem + ' 分钟） <button class="sec icon-btn" onclick="stopPomo()">结束</button>';
+  } else {
+    ps.textContent = '未开启';
+  }
+}
+
+function togglePrioInput() {
+  prioInput = !prioInput;
+  document.getElementById('prioBtn').textContent = prioInput ? '★' : '☆';
+}
+
+function addTodo() {
+  const el = document.getElementById('todoInput');
+  const text = el.value.trim();
+  if (!text) return;
+  doc.todos.push({
+    id: Date.now().toString(36),
+    text,
+    done: false,
+    priority: prioInput,
+    created_at: Math.floor(Date.now() / 1000)
+  });
+  el.value = '';
+  prioInput = false;
+  document.getElementById('prioBtn').textContent = '☆';
+  saveDoc('已添加待办');
+}
+
+function editTodo(id) {
+  const it = (doc.todos || []).find(t => t.id === id);
+  if (!it) return;
+  const next = prompt('修改待办内容：', it.text);
+  if (next === null) return;
+  const txt = next.trim();
+  if (!txt) return;
+  it.text = txt;
+  saveDoc('已修改待办');
+}
+
+function todoOp(op, id) {
+  if (op === 'toggle') {
+    const it = doc.todos.find(t => t.id === id);
+    if (it) it.done = !it.done;
+  } else if (op === 'star') {
+    const it = doc.todos.find(t => t.id === id);
+    if (it) it.priority = !it.priority;
+  } else if (op === 'delete') {
+    doc.todos = doc.todos.filter(t => t.id !== id);
+  }
+  saveDoc('待办已更新');
+}
+
+function clearDone() {
+  doc.todos = (doc.todos || []).filter(t => !t.done);
+  saveDoc('已清除完成项');
+}
+
+function saveNote() {
+  doc.note = {
+    text: document.getElementById('noteText').value.trim(),
+    author: document.getElementById('noteAuthor').value.trim(),
+    updated_at: Math.floor(Date.now() / 1000)
+  };
+  saveDoc('留言已保存');
+}
+
+function addCountdown() {
+  const title = document.getElementById('cdTitle').value.trim();
+  const date = document.getElementById('cdDate').value;
+  if (!title || !date) { toast('请填写名称和日期'); return; }
+  doc.countdowns.push({ id: Date.now().toString(36), title, date });
+  document.getElementById('cdTitle').value = '';
+  saveDoc('倒数日已添加');
+}
+
+function delCountdown(id) {
+  doc.countdowns = (doc.countdowns || []).filter(d => d.id !== id);
+  saveDoc('倒数日已删除');
+}
+
+function startPomo() {
+  const title = document.getElementById('pomoTitle').value.trim();
+  const mins = Math.max(1, Math.min(120, Number(document.getElementById('pomoMin').value) || 25));
+  doc.pomodoro = {
+    active: true,
+    title,
+    duration_min: mins,
+    end_unix: Math.floor(Date.now() / 1000) + mins * 60
+  };
+  saveDoc('番茄钟已启动');
+}
+
+function stopPomo() {
+  doc.pomodoro = { active: false, title: '', end_unix: 0, duration_min: 0 };
+  saveDoc('番茄钟已结束');
+}
+
+async function searchCity() {
+  const q = document.getElementById('cityQuery').value.trim();
+  if (!q) return;
+  try {
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=6&language=zh&format=json');
+    const data = await r.json();
+    const res = data.results || [];
+    const box = document.getElementById('cityResults');
+    box.innerHTML = res.map(c => {
+      const label = [c.name, c.admin1, c.country].filter(Boolean).join(' · ');
+      const payload = JSON.stringify({ name: c.name, lat: c.latitude, lon: c.longitude, timezone: c.timezone || 'Asia/Shanghai' });
+      return '<span class="chip" onclick=\'pickCity(' + payload.replace(/'/g, '&#39;') + ')\'>' + esc(label) + '</span>';
+    }).join('') || '<span class="sub">未找到城市</span>';
+  } catch (err) {
+    toast('搜索失败：' + err.message);
+  }
+}
+
+function pickCity(c) {
+  doc.settings.city = c.name;
+  doc.settings.lat = c.lat;
+  doc.settings.lon = c.lon;
+  doc.settings.timezone = c.timezone || 'Asia/Shanghai';
+  doc.settings.auto_locate = false;
+  doc.pending_action = 'sync_now';
+  doc.action_at = Math.floor(Date.now() / 1000);
+  document.getElementById('cityResults').innerHTML = '';
+  saveDoc('城市已切换为 ' + c.name);
+}
+
+function saveWifi(showQR) {
+  const ssid = document.getElementById('wifiSsid').value.trim();
+  if (showQR && !ssid) { toast('请先填写 Wi-Fi 名称'); return; }
+  doc.settings.wifi_ssid = ssid;
+  doc.settings.wifi_pass = document.getElementById('wifiPass').value;
+  if (showQR) {
+    doc.pending_action = 'wifi_qr';
+    doc.action_at = Math.floor(Date.now() / 1000);
+  }
+  saveDoc(showQR ? '已下发访客 Wi-Fi 二维码指令' : 'Wi-Fi 信息已保存');
+}
+
+function saveSettings() {
+  doc.settings.sync_interval_min = Math.max(5, Math.min(180, Number(document.getElementById('syncMin').value) || 30));
+  doc.settings.full_refresh_every = Math.max(5, Math.min(60, Number(document.getElementById('fullEvery').value) || 15));
+  doc.settings.night_start = document.getElementById('nightStart').value || '00:00';
+  doc.settings.night_end = document.getElementById('nightEnd').value || '06:30';
+  doc.settings.night_light = Number(document.getElementById('nightLight').value) || 0;
+  saveDoc('设置已保存');
+}
+
+function triggerAction(action) {
+  doc.pending_action = action;
+  doc.action_at = Math.floor(Date.now() / 1000);
+  saveDoc(action === 'exit_stock' ? '已下发退出看板指令' : '已下发立即刷新指令');
+}
+
+document.getElementById('todoInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
+initAuthFromHash();
+</script>
+</body>
+</html>
